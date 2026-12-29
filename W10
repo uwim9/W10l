@@ -1,0 +1,1338 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Windows Phone 10 Metro Launcher</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --accent: #0078D7;
+      --accent-dark: #005A9E;
+      --bg: #000000;
+      --tile-bg: #0078D7;
+      --tile-border: transparent;
+      --text: #FFFFFF;
+      --text-muted: rgba(255, 255, 255, 0.65);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Segoe UI', 'Open Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #09090b;
+      background-image: radial-gradient(circle at 50% 15%, rgba(0, 120, 215, 0.14) 0%, transparent 55%);
+      color: var(--text);
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Dual-Mode Container: Fullscreen di HP/APK, Bingkai Lumia di Desktop */
+    .wp-device {
+      width: 100vw;
+      height: 100dvh;
+      background: #000000;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    @media (min-width: 521px) {
+      body:not(.android-native) {
+        padding: 16px;
+      }
+      body:not(.android-native) .wp-device {
+        width: 396px;
+        height: 824px;
+        max-height: 94dvh;
+        border-radius: 36px;
+        border: 7px solid #18181b;
+        box-shadow:
+          0 0 0 2px #27272a,
+          0 28px 70px -15px rgba(0, 0, 0, 0.9);
+      }
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Navigasi Horizontal 2 Halaman (Start Screen <-> All Apps) */
+    .pages-track {
+      display: flex;
+      width: 200%;
+      height: 100%;
+      transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform;
+    }
+
+    .pages-track.show-all-apps {
+      transform: translateX(-50%);
+    }
+
+    .wp-page {
+      width: 50%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Grid Metro 4 Kolom dengan sudut tajam khas WP10 */
+    .metro-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-auto-rows: 78px;
+      grid-auto-flow: dense;
+      gap: 6px;
+    }
+
+    .tile-small {
+      grid-column: span 1;
+      grid-row: span 1;
+    }
+
+    .tile-medium {
+      grid-column: span 2;
+      grid-row: span 2;
+    }
+
+    .tile-wide {
+      grid-column: span 4;
+      grid-row: span 2;
+    }
+
+    /* Efek Tekan Perspektif 3D Khas Windows Phone */
+    .metro-tile {
+      position: relative;
+      background-color: var(--tile-bg);
+      border: 1px solid var(--tile-border);
+      border-radius: 1px;
+      overflow: hidden;
+      cursor: pointer;
+      transform-style: preserve-3d;
+      transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.15s ease;
+    }
+
+    .metro-tile:active:not(.edit-mode-tile) {
+      transform: perspective(650px) rotateX(6deg) rotateY(-4deg) scale(0.955);
+      filter: brightness(1.12);
+    }
+
+    /* Mode Transparan (Translucent Dark Tiles WP10) */
+    body.translucent-tiles .metro-tile {
+      background-color: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    body.translucent-tiles .metro-tile .tile-accent-tint {
+      color: var(--accent);
+    }
+
+    /* Animasi Live Tile Flip Vertikal */
+    .live-flip-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    .live-face {
+      position: absolute;
+      inset: 0;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      backface-visibility: hidden;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+    }
+
+    .live-face.front {
+      transform: perspective(700px) rotateX(0deg);
+      opacity: 1;
+    }
+
+    .live-face.back {
+      transform: perspective(700px) rotateX(-90deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .live-flip-container.flipped .live-face.front {
+      transform: perspective(700px) rotateX(90deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .live-flip-container.flipped .live-face.back {
+      transform: perspective(700px) rotateX(0deg);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Mode Edit Tile (Goyang halus & tombol sudut tajam) */
+    @keyframes tileEditPulse {
+      0%, 100% { transform: scale(0.965); }
+      50% { transform: scale(0.985); }
+    }
+
+    .edit-mode-tile {
+      animation: tileEditPulse 1.4s infinite ease-in-out;
+      outline: 1.5px solid rgba(255, 255, 255, 0.75);
+      outline-offset: -1.5px;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Overlay Alphabet Jump & Personalisasi */
+    .wp-overlay {
+      opacity: 0;
+      transform: scale(1.06);
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .wp-overlay.active {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+
+    /* Toast Banner Atas Khas Windows Phone */
+    .wp-toast {
+      transform: translateY(-110%);
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .wp-toast.show {
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <main class="wp-device" id="wpDevice">
+
+    <!-- Windows Phone Top Toast Notification -->
+    <div id="wpToast" class="wp-toast absolute top-0 inset-x-0 z-50 px-4 py-3 flex items-center justify-between shadow-lg" style="background-color: var(--accent);">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-6 h-6 border border-white/60 flex items-center justify-center shrink-0">
+          <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div id="toastTitle" class="text-xs font-bold uppercase tracking-wider text-white truncate">Windows 10 Mobile</div>
+          <div id="toastBody" class="text-xs text-white/95 truncate">Membuka aplikasi...</div>
+        </div>
+      </div>
+      <button onclick="hideToast()" class="text-white/80 hover:text-white px-2 text-sm font-bold" aria-label="Tutup">✕</button>
+    </div>
+
+    <!-- 1. Status Bar Windows 10 Mobile -->
+    <header class="px-4 pt-2.5 pb-1.5 flex items-center justify-between text-[11px] font-normal text-white/90 z-30 shrink-0 bg-black">
+      <div class="flex items-center gap-2.5">
+        <!-- Ikon Sinyal Seluler -->
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="2" y="15" width="3" height="5"/><rect x="7" y="11" width="3" height="9"/><rect x="12" y="7" width="3" height="13"/><rect x="17" y="3" width="3" height="17"/>
+        </svg>
+        <span class="text-[10px] tracking-wider uppercase text-white/75">4G+</span>
+        <!-- Ikon Wi-Fi -->
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/>
+        </svg>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <!-- Baterai -->
+        <div class="flex items-center gap-1">
+          <span class="text-[10px] text-white/85">96%</span>
+          <div class="w-4 h-2 border border-white/85 p-[1px] flex items-center">
+            <div class="w-full h-full bg-white"></div>
+          </div>
+        </div>
+        <!-- Jam Mini Status Bar -->
+        <span id="statusBarClock" class="tabular-nums font-semibold">21:27</span>
+      </div>
+    </header>
+
+    <!-- 2. Kontainer Utama 2 Halaman Horizontal -->
+    <div class="relative flex-1 overflow-hidden" id="swipeArea">
+      <div class="pages-track" id="pagesTrack">
+
+        <!-- ==========================================
+             HALAMAN 1: LAYAR MULAI (START SCREEN)
+             ========================================== -->
+        <section class="wp-page px-3.5 pt-1 pb-2" id="startPage">
+          <!-- Bar Judul & Kontrol Cepat -->
+          <div class="flex items-center justify-between pb-2.5 shrink-0">
+            <div class="flex items-center gap-2">
+              <span id="editModeBadge" class="hidden text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 text-white" style="background-color: var(--accent);">
+                Mode Atur Tile
+              </span>
+              <span id="startSubtitle" class="text-xs font-light tracking-wide text-white/70">
+                Layar Mulai
+              </span>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <!-- Tombol Selesai / Atur Tile -->
+              <button
+                id="toggleEditBtn"
+                onclick="toggleEditMode()"
+                class="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider border border-white/25 hover:border-white/60 text-white transition-colors"
+              >
+                Atur Tile
+              </button>
+
+              <!-- Tombol Personalisasi Warna Aksen -->
+              <button
+                onclick="openPersonalizeModal()"
+                class="w-7 h-7 border border-white/25 hover:border-white/60 flex items-center justify-center text-white"
+                title="Personalisasi Warna Aksen"
+                aria-label="Personalisasi"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Grid Live Tiles Utama -->
+          <div class="flex-1 overflow-y-auto no-scrollbar pb-4">
+            <div class="metro-grid" id="metroGrid"></div>
+
+            <!-- Tautan Bawah Khas Windows Phone: "Semua aplikasi ➔" -->
+            <div class="mt-5 pt-2 pb-4 flex justify-end">
+              <button
+                onclick="switchPage('apps')"
+                class="group flex items-center gap-2.5 py-2 px-1 text-white hover:opacity-85 transition-opacity"
+              >
+                <span class="text-base font-light tracking-wide">Semua aplikasi</span>
+                <span class="w-7 h-7 rounded-full border border-white/75 flex items-center justify-center group-hover:translate-x-1 transition-transform">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>
+                  </svg>
+                </span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==========================================
+             HALAMAN 2: DAFTAR SEMUA APLIKASI (ALL APPS)
+             ========================================== -->
+        <section class="wp-page px-4 pt-1 pb-2" id="allAppsPage">
+          <!-- Header & Kolom Pencarian Metro -->
+          <div class="pb-3 shrink-0">
+            <div class="flex items-center justify-between mb-2">
+              <button
+                onclick="switchPage('start')"
+                class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-white/70 hover:text-white py-1"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path d="M19 12H5"/><path d="m11 18-6-6 6-6"/>
+                </svg>
+                <span>Layar Mulai</span>
+              </button>
+
+              <button
+                onclick="refreshAllApps()"
+                class="text-xs uppercase tracking-wider text-white/70 hover:text-white py-1"
+              >
+                Segarkan
+              </button>
+            </div>
+
+            <!-- Input Pencarian Khas Windows 10 Mobile -->
+            <div class="relative">
+              <input
+                type="text"
+                id="wpSearchInput"
+                placeholder="Cari"
+                oninput="renderAllAppsList()"
+                class="w-full bg-black border-2 border-white/40 focus:border-[var(--accent)] text-white placeholder-white/50 px-3 py-2 pr-9 text-sm font-normal outline-none rounded-none transition-colors"
+              />
+              <button
+                id="clearWpSearch"
+                onclick="clearSearchInput()"
+                class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-white/75 hover:text-white text-xs font-bold"
+                aria-label="Hapus pencarian"
+              >
+                ✕
+              </button>
+              <svg id="searchMagIcon" class="w-4 h-4 text-white/60 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Daftar Aplikasi Berkelompok Abjad A-Z -->
+          <div id="allAppsList" class="flex-1 overflow-y-auto no-scrollbar pb-6 space-y-1"></div>
+        </section>
+
+      </div>
+    </div>
+
+    <!-- 3. Overlay Lompatan Abjad (Windows Phone Alphabet Jump Grid) -->
+    <div id="alphabetOverlay" class="wp-overlay absolute inset-0 bg-black/95 z-40 flex flex-col justify-center px-6">
+      <div class="flex items-center justify-between mb-4">
+        <span class="text-xs uppercase tracking-widest text-white/60">Lompat ke Huruf</span>
+        <button onclick="closeAlphabetJump()" class="text-white/80 hover:text-white text-sm px-2 py-1 border border-white/25">Tutup</button>
+      </div>
+      <div id="alphabetGrid" class="grid grid-cols-4 gap-2"></div>
+    </div>
+
+    <!-- 4. Overlay Personalisasi Warna Aksen & Gaya Tile -->
+    <div id="personalizeOverlay" class="wp-overlay absolute inset-0 bg-black/95 z-40 flex flex-col justify-between p-6 overflow-y-auto no-scrollbar">
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-xs uppercase tracking-widest font-semibold" style="color: var(--accent);">Personalisasi</span>
+          <button onclick="closePersonalizeModal()" class="text-white/80 hover:text-white text-xs uppercase tracking-wider px-2.5 py-1 border border-white/25">
+            Selesai
+          </button>
+        </div>
+        <h2 class="text-2xl font-light text-white mb-5">Mulai & Warna Aksen</h2>
+
+        <!-- Gaya Transparansi Tile -->
+        <div class="mb-6">
+          <div class="text-xs uppercase tracking-wider text-white/70 mb-2.5">Gaya Live Tile</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              id="styleSolidBtn"
+              onclick="setTileStyle('solid')"
+              class="py-2.5 px-3 text-left border text-xs font-semibold transition-colors"
+            >
+              Tile Warna Solid
+            </button>
+            <button
+              id="styleTranslucentBtn"
+              onclick="setTileStyle('translucent')"
+              class="py-2.5 px-3 text-left border text-xs font-semibold transition-colors"
+            >
+              Tile Transparan Gelap
+            </button>
+          </div>
+        </div>
+
+        <!-- Palet 8 Warna Aksen Windows 10 Mobile -->
+        <div class="mb-6">
+          <div class="text-xs uppercase tracking-wider text-white/70 mb-2.5">Pilih Warna Aksen</div>
+          <div id="accentPaletteGrid" class="grid grid-cols-4 gap-2.5"></div>
+        </div>
+
+        <!-- Reset Layout Default -->
+        <div class="pt-3 border-t border-white/15">
+          <button
+            onclick="resetDefaultLayout()"
+            class="w-full py-2.5 px-3 border border-white/30 hover:border-white text-xs uppercase tracking-wider text-white/90 text-center"
+          >
+            Kembalikan Susunan Tile Bawaan
+          </button>
+        </div>
+      </div>
+
+      <div class="text-[11px] text-white/50 pt-4">
+        Tips: Tekan & tahan tile mana saja di Layar Mulai untuk mengubah ukuran (Small 1×1, Medium 2×2, Wide 4×2) atau memindahkan posisi.
+      </div>
+    </div>
+
+    <!-- 5. Bilah Navigasi Windows Phone (Back ←, Start ⊞, Search 🔍) -->
+    <footer class="h-12 bg-black border-t border-white/15 px-10 flex items-center justify-between text-white z-30 shrink-0">
+      <!-- Tombol Back (←) -->
+      <button
+        onclick="handleHardwareBack()"
+        class="p-2.5 hover:opacity-75 active:scale-90 transition-transform"
+        title="Kembali (Back)"
+        aria-label="Back"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M19 12H5"/><path d="m11 18-6-6 6-6"/>
+        </svg>
+      </button>
+
+      <!-- Tombol Start Windows Logo (⊞) -->
+      <button
+        onclick="handleHardwareStart()"
+        class="p-2.5 hover:opacity-75 active:scale-90 transition-transform"
+        title="Mulai (Start)"
+        aria-label="Start"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M2 3.8 10.5 2.6v8.6H2V3.8zm9.7-1.4L22 1v10.2H11.7V2.4zM2 12.6h8.5v8.6L2 20v-7.4zm9.7 0H22v10.4l-10.3-1.5v-8.9z"/>
+        </svg>
+      </button>
+
+      <!-- Tombol Search (🔍) -->
+      <button
+        onclick="handleHardwareSearch()"
+        class="p-2.5 hover:opacity-75 active:scale-90 transition-transform"
+        title="Cari Aplikasi"
+        aria-label="Search"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/>
+        </svg>
+      </button>
+    </footer>
+
+  </main>
+
+  <script>
+    const STORAGE_LAYOUT_KEY = 'wp10_launcher_layout_v1';
+    const STORAGE_THEME_KEY = 'wp10_launcher_theme_v1';
+
+    // Deteksi apakah berjalan di dalam WebView APK Android
+    const isNativeAndroid = Boolean(window.AndroidLauncher && typeof window.AndroidLauncher.getAppsJson === 'function');
+    if (isNativeAndroid) {
+      document.body.classList.add('android-native');
+    }
+
+    // 8 Warna Aksen Autentik Windows 10 Mobile
+    const ACCENT_COLORS = [
+      { name: 'Cobalt Blue', hex: '#0078D7' },
+      { name: 'Emerald', hex: '#107C10' },
+      { name: 'Crimson', hex: '#E81123' },
+      { name: 'Amber', hex: '#FFB900' },
+      { name: 'Teal', hex: '#008272' },
+      { name: 'Violet', hex: '#881798' },
+      { name: 'Burnt Orange', hex: '#DA3B01' },
+      { name: 'Steel', hex: '#4A5459' }
+    ];
+
+    // 16 Aplikasi Bawaan / Demo dengan Ikon Metro Putih Tajam
+    const DEMO_APPS = [
+      {
+        label: 'Telepon',
+        pkg: 'com.android.dialer',
+        badge: '2',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`
+      },
+      {
+        label: 'Pesan',
+        pkg: 'com.google.android.apps.messaging',
+        badge: '5',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`
+      },
+      {
+        label: 'Kamera',
+        pkg: 'com.android.camera',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`
+      },
+      {
+        label: 'WhatsApp',
+        pkg: 'com.whatsapp',
+        badge: '12',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`
+      },
+      {
+        label: 'Chrome',
+        pkg: 'com.android.chrome',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>`
+      },
+      {
+        label: 'YouTube',
+        pkg: 'com.google.android.youtube',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>`
+      },
+      {
+        label: 'Shopee',
+        pkg: 'com.shopee.id',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`
+      },
+      {
+        label: 'BRImo',
+        pkg: 'id.co.bri.brimo',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="1"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`
+      },
+      {
+        label: 'Galeri',
+        pkg: 'com.android.gallery3d',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`
+      },
+      {
+        label: 'Kalkulator',
+        pkg: 'com.android.calculator2',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01"/></svg>`
+      },
+      {
+        label: 'Peta',
+        pkg: 'com.google.android.apps.maps',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`
+      },
+      {
+        label: 'Musik',
+        pkg: 'com.google.android.apps.youtube.music',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`
+      },
+      {
+        label: 'Kalender',
+        pkg: 'com.google.android.calendar',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`
+      },
+      {
+        label: 'Catatan',
+        pkg: 'com.google.android.keep',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`
+      },
+      {
+        label: 'File',
+        pkg: 'com.google.android.apps.nbu.files',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`
+      },
+      {
+        label: 'Pengaturan',
+        pkg: 'com.android.settings',
+        svg: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
+      }
+    ];
+
+    // Susunan Live Tiles Bawaan
+    const DEFAULT_TILES = [
+      { id: 'clock-live', type: 'clock', size: 'wide' },
+      { id: 'tile-1', type: 'app', pkg: 'com.android.dialer', size: 'medium' },
+      { id: 'tile-2', type: 'app', pkg: 'com.google.android.apps.messaging', size: 'medium' },
+      { id: 'tile-3', type: 'app', pkg: 'com.whatsapp', size: 'medium' },
+      { id: 'tile-4', type: 'app', pkg: 'com.android.camera', size: 'small' },
+      { id: 'tile-5', type: 'app', pkg: 'com.android.chrome', size: 'small' },
+      { id: 'tile-6', type: 'app', pkg: 'com.google.android.youtube', size: 'small' },
+      { id: 'tile-7', type: 'app', pkg: 'com.android.settings', size: 'small' },
+      { id: 'tile-8', type: 'app', pkg: 'com.shopee.id', size: 'wide' }
+    ];
+
+    let allApps = [];
+    let tilesLayout = [];
+    let isEditMode = false;
+    let currentPage = 'start';
+    let liveFlipState = false;
+    let themeState = { accent: '#0078D7', style: 'solid' };
+
+    // Muat Tema & Susunan Tile dari localStorage
+    function loadSavedState() {
+      try {
+        const savedTheme = JSON.parse(localStorage.getItem(STORAGE_THEME_KEY));
+        if (savedTheme && savedTheme.accent) {
+          themeState = savedTheme;
+        }
+      } catch (e) {}
+
+      try {
+        const savedTiles = JSON.parse(localStorage.getItem(STORAGE_LAYOUT_KEY));
+        if (Array.isArray(savedTiles) && savedTiles.length > 0) {
+          tilesLayout = savedTiles;
+        } else {
+          tilesLayout = JSON.parse(JSON.stringify(DEFAULT_TILES));
+        }
+      } catch (e) {
+        tilesLayout = JSON.parse(JSON.stringify(DEFAULT_TILES));
+      }
+
+      applyTheme();
+    }
+
+    function saveTilesLayout() {
+      try {
+        localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(tilesLayout));
+      } catch (e) {}
+    }
+
+    function saveThemeState() {
+      try {
+        localStorage.setItem(STORAGE_THEME_KEY, JSON.stringify(themeState));
+      } catch (e) {}
+    }
+
+    function applyTheme() {
+      document.documentElement.style.setProperty('--accent', themeState.accent);
+      document.documentElement.style.setProperty('--tile-bg', themeState.accent);
+
+      if (themeState.style === 'translucent') {
+        document.body.classList.add('translucent-tiles');
+      } else {
+        document.body.classList.remove('translucent-tiles');
+      }
+
+      renderPersonalizeUI();
+    }
+
+    // Muat Daftar Aplikasi dari Android Native Bridge atau Fallback Demo
+    function loadApps() {
+      if (isNativeAndroid) {
+        try {
+          const parsed = JSON.parse(window.AndroidLauncher.getAppsJson());
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            allApps = parsed;
+          }
+        } catch (e) {
+          allApps = [...DEMO_APPS];
+        }
+      } else {
+        allApps = [...DEMO_APPS];
+      }
+
+      allApps.sort((a, b) => a.label.localeCompare(b.label, 'id'));
+      renderStartGrid();
+      renderAllAppsList();
+    }
+
+    // Format Jam & Tanggal Bahasa Indonesia
+    function getFormattedDateTime() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const dateStr = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+      return { time: `${hh}:${mm}`, date: dateStr, dayName: days[now.getDay()] };
+    }
+
+    function updateClocks() {
+      const { time, date } = getFormattedDateTime();
+      const statusEl = document.getElementById('statusBarClock');
+      if (statusEl) statusEl.textContent = time;
+
+      const liveTimeEl = document.getElementById('liveTileTime');
+      const liveDateEl = document.getElementById('liveTileDate');
+      if (liveTimeEl) liveTimeEl.textContent = time;
+      if (liveDateEl) liveDateEl.textContent = date;
+    }
+
+    // Render Ikon Aplikasi (PNG Base64 dari Android atau SVG Metro Demo)
+    function renderAppVisual(app, sizeClass = 'w-7 h-7') {
+      if (app.icon) {
+        return `<img src="${app.icon}" alt="" class="${sizeClass} object-contain" />`;
+      }
+      if (app.svg) {
+        return app.svg.replace('w-7 h-7', sizeClass);
+      }
+      return `<span class="text-lg font-light">${escapeHtml(app.label.charAt(0).toUpperCase())}</span>`;
+    }
+
+    // Render Grid Live Tiles Halaman Mulai
+    function renderStartGrid() {
+      const grid = document.getElementById('metroGrid');
+      const { time, date } = getFormattedDateTime();
+
+      grid.innerHTML = tilesLayout.map((tile, index) => {
+        const sizeClass = tile.size === 'wide' ? 'tile-wide' : tile.size === 'medium' ? 'tile-medium' : 'tile-small';
+        const editClass = isEditMode ? 'edit-mode-tile' : '';
+
+        // Kontrol Sudut Mode Edit (Unpin, Resize, Move Up/Down)
+        const editControls = isEditMode ? `
+          <div class="absolute inset-0 z-20 pointer-events-none">
+            <!-- Lepas Pin (Kanan Atas) -->
+            <button
+              onclick="event.stopPropagation(); removeTile(${index})"
+              class="pointer-events-auto absolute top-1 right-1 w-6 h-6 bg-black/85 border border-white/80 text-white text-xs flex items-center justify-center hover:bg-red-600"
+              title="Lepas dari Mulai"
+            >✕</button>
+
+            <!-- Pindah Naik / Turun (Kiri Atas) -->
+            <div class="pointer-events-auto absolute top-1 left-1 flex gap-1">
+              <button
+                onclick="event.stopPropagation(); moveTile(${index}, -1)"
+                class="w-6 h-6 bg-black/85 border border-white/80 text-white text-[10px] flex items-center justify-center ${index === 0 ? 'opacity-35' : ''}"
+                title="Geser Naik"
+              >▲</button>
+              <button
+                onclick="event.stopPropagation(); moveTile(${index}, 1)"
+                class="w-6 h-6 bg-black/85 border border-white/80 text-white text-[10px] flex items-center justify-center ${index === tilesLayout.length - 1 ? 'opacity-35' : ''}"
+                title="Geser Turun"
+              >▼</button>
+            </div>
+
+            <!-- Ubah Ukuran Small -> Medium -> Wide (Kanan Bawah) -->
+            <button
+              onclick="event.stopPropagation(); cycleTileSize(${index})"
+              class="pointer-events-auto absolute bottom-1 right-1 w-6 h-6 bg-black/85 border border-white/80 text-white text-xs flex items-center justify-center"
+              title="Ubah Ukuran Tile"
+            >⤢</button>
+          </div>
+        ` : '';
+
+        // Live Tile Jam & Kalender Animasi
+        if (tile.type === 'clock') {
+          const isSmall = tile.size === 'small';
+          return `
+            <div
+              class="metro-tile ${sizeClass} ${editClass}"
+              data-index="${index}"
+              onclick="handleTileClick(event, ${index})"
+              onpointerdown="startLongPress(event)"
+              onpointerup="cancelLongPress()"
+              onpointerleave="cancelLongPress()"
+            >
+              ${editControls}
+              <div id="clockLiveFlip" class="live-flip-container ${liveFlipState ? 'flipped' : ''}">
+                <!-- Sisi Depan: Jam Digital & Tanggal -->
+                <div class="live-face front">
+                  ${isSmall ? `
+                    <div class="w-full h-full flex flex-col items-center justify-center">
+                      <span id="liveTileTime" class="text-lg font-light tabular-nums">${time}</span>
+                    </div>
+                  ` : `
+                    <div class="flex items-start justify-between">
+                      <span id="liveTileTime" class="text-[2.6rem] leading-none font-light tracking-tight tabular-nums text-white">${time}</span>
+                      <span class="text-[10px] uppercase tracking-widest text-white/75 border border-white/30 px-1.5 py-0.5">Live</span>
+                    </div>
+                    <div class="flex items-end justify-between">
+                      <span id="liveTileDate" class="text-xs font-semibold text-white/95">${date}</span>
+                      <span class="text-[11px] text-white/75">Kalender</span>
+                    </div>
+                  `}
+                </div>
+
+                <!-- Sisi Belakang: Status Launcher & Jumlah Aplikasi -->
+                <div class="live-face back">
+                  ${isSmall ? `
+                    <div class="w-full h-full flex items-center justify-center text-xs font-semibold">${allApps.length} App</div>
+                  ` : `
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs uppercase tracking-widest text-white/80">Windows 10 Mobile</span>
+                      <span class="text-xs font-semibold">${allApps.length} Aplikasi</span>
+                    </div>
+                    <div>
+                      <div class="text-sm font-semibold text-white">Semua layanan siap digunakan</div>
+                      <div class="text-[11px] text-white/80">Geser ke kiri untuk membuka daftar aplikasi</div>
+                    </div>
+                  `}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        // Tile Aplikasi Biasa
+        const app = allApps.find(a => a.pkg === tile.pkg) || DEMO_APPS.find(a => a.pkg === tile.pkg);
+        if (!app) return '';
+
+        const badgeHtml = app.badge && !isEditMode
+          ? `<span class="absolute top-2 right-2.5 text-sm font-light text-white">${app.badge}</span>`
+          : '';
+
+        if (tile.size === 'small') {
+          return `
+            <div
+              class="metro-tile ${sizeClass} ${editClass} flex items-center justify-center"
+              onclick="handleTileClick(event, ${index})"
+              onpointerdown="startLongPress(event)"
+              onpointerup="cancelLongPress()"
+              onpointerleave="cancelLongPress()"
+            >
+              ${editControls}
+              <div class="tile-accent-tint text-white">
+                ${renderAppVisual(app, 'w-6 h-6')}
+              </div>
+            </div>
+          `;
+        }
+
+        return `
+          <div
+            class="metro-tile ${sizeClass} ${editClass} flex flex-col justify-between p-2.5"
+            onclick="handleTileClick(event, ${index})"
+            onpointerdown="startLongPress(event)"
+            onpointerup="cancelLongPress()"
+            onpointerleave="cancelLongPress()"
+          >
+            ${editControls}
+            ${badgeHtml}
+            <div class="flex-1 flex items-center justify-center tile-accent-tint text-white pt-1">
+              ${renderAppVisual(app, tile.size === 'wide' ? 'w-9 h-9' : 'w-8 h-8')}
+            </div>
+            <div class="text-xs font-semibold text-white truncate pr-4">
+              ${escapeHtml(app.label)}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Animasi Flip Live Tile Jam setiap 6 detik
+    setInterval(() => {
+      if (isEditMode) return;
+      liveFlipState = !liveFlipState;
+      const flipEl = document.getElementById('clockLiveFlip');
+      if (flipEl) {
+        flipEl.classList.toggle('flipped', liveFlipState);
+      }
+    }, 6000);
+
+    // Logika Tekan & Tahan (Long Press) untuk Masuk Mode Edit Tile
+    let longPressTimer = null;
+    let longPressTriggered = false;
+
+    function startLongPress(e) {
+      if (isEditMode) return;
+      longPressTriggered = false;
+      longPressTimer = setTimeout(() => {
+        longPressTriggered = true;
+        toggleEditMode(true);
+      }, 520);
+    }
+
+    function cancelLongPress() {
+      clearTimeout(longPressTimer);
+    }
+
+    function handleTileClick(e, index) {
+      if (longPressTriggered) {
+        longPressTriggered = false;
+        return;
+      }
+      if (isEditMode) return;
+
+      const tile = tilesLayout[index];
+      if (!tile) return;
+
+      if (tile.type === 'clock') {
+        launchApp('com.google.android.calendar', 'Kalender');
+      } else {
+        const app = allApps.find(a => a.pkg === tile.pkg);
+        launchApp(tile.pkg, app ? app.label : tile.pkg);
+      }
+    }
+
+    function toggleEditMode(forceState) {
+      isEditMode = typeof forceState === 'boolean' ? forceState : !isEditMode;
+      const btn = document.getElementById('toggleEditBtn');
+      const badge = document.getElementById('editModeBadge');
+      const subtitle = document.getElementById('startSubtitle');
+
+      if (isEditMode) {
+        btn.textContent = 'Selesai';
+        btn.style.backgroundColor = 'var(--accent)';
+        btn.style.borderColor = 'var(--accent)';
+        badge.classList.remove('hidden');
+        subtitle.classList.add('hidden');
+      } else {
+        btn.textContent = 'Atur Tile';
+        btn.style.backgroundColor = 'transparent';
+        btn.style.borderColor = 'rgba(255,255,255,0.25)';
+        badge.classList.add('hidden');
+        subtitle.classList.remove('hidden');
+      }
+
+      renderStartGrid();
+    }
+
+    function cycleTileSize(index) {
+      const order = ['small', 'medium', 'wide'];
+      const current = tilesLayout[index].size;
+      const next = order[(order.indexOf(current) + 1) % order.length];
+      tilesLayout[index].size = next;
+      saveTilesLayout();
+      renderStartGrid();
+    }
+
+    function removeTile(index) {
+      tilesLayout.splice(index, 1);
+      saveTilesLayout();
+      renderStartGrid();
+      renderAllAppsList();
+    }
+
+    function moveTile(index, direction) {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= tilesLayout.length) return;
+      const temp = tilesLayout[index];
+      tilesLayout[index] = tilesLayout[targetIndex];
+      tilesLayout[targetIndex] = temp;
+      saveTilesLayout();
+      renderStartGrid();
+    }
+
+    // Render Halaman 2: Daftar Semua Aplikasi Berkelompok Abjad A-Z
+    function renderAllAppsList() {
+      const listEl = document.getElementById('allAppsList');
+      const input = document.getElementById('wpSearchInput');
+      const clearBtn = document.getElementById('clearWpSearch');
+      const magIcon = document.getElementById('searchMagIcon');
+
+      const query = input.value.trim().toLowerCase();
+      clearBtn.classList.toggle('hidden', query.length === 0);
+      magIcon.classList.toggle('hidden', query.length > 0);
+
+      const filtered = query
+        ? allApps.filter(a => a.label.toLowerCase().includes(query) || a.pkg.toLowerCase().includes(query))
+        : allApps;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="py-12 text-center text-sm font-light text-white/60">
+            Tidak ada aplikasi yang cocok dengan "${escapeHtml(input.value)}".
+          </div>
+        `;
+        return;
+      }
+
+      // Kelompokkan berdasarkan huruf pertama
+      const groups = {};
+      filtered.forEach(app => {
+        const firstChar = app.label.charAt(0).toUpperCase();
+        const letter = /[A-Z]/.test(firstChar) ? firstChar : '#';
+        if (!groups[letter]) groups[letter] = [];
+        groups[letter].push(app);
+      });
+
+      const letters = Object.keys(groups).sort();
+      const pinnedPkgs = new Set(tilesLayout.filter(t => t.type === 'app').map(t => t.pkg));
+
+      listEl.innerHTML = letters.map(letter => `
+        <div id="letter-group-${letter}" class="pt-1">
+          <!-- Kotak Huruf Aksen Windows Phone (Ketuk untuk Alphabet Jump) -->
+          <button
+            onclick="openAlphabetJump()"
+            class="w-9 h-9 mb-1.5 flex items-center justify-center text-lg font-light text-white active:scale-95 transition-transform"
+            style="background-color: var(--accent);"
+            title="Lompat ke huruf lain"
+          >
+            ${letter}
+          </button>
+
+          <div class="space-y-1">
+            ${groups[letter].map(app => {
+              const isPinned = pinnedPkgs.has(app.pkg);
+              return `
+                <div class="flex items-center justify-between py-1.5 pr-1 hover:bg-white/5 transition-colors">
+                  <button
+                    onclick="launchApp('${app.pkg}', '${escapeHtml(app.label)}')"
+                    class="flex-1 flex items-center gap-3 min-w-0 text-left active:opacity-75"
+                  >
+                    <div
+                      class="w-[38px] h-[38px] flex items-center justify-center shrink-0 text-white"
+                      style="background-color: var(--accent);"
+                    >
+                      ${renderAppVisual(app, 'w-5 h-5')}
+                    </div>
+                    <span class="text-[15px] font-normal text-white truncate">
+                      ${escapeHtml(app.label)}
+                    </span>
+                  </button>
+
+                  <div class="flex items-center gap-1 shrink-0">
+                    <!-- Pin / Unpin ke Layar Mulai -->
+                    <button
+                      onclick="togglePinApp('${app.pkg}', '${escapeHtml(app.label)}')"
+                      class="w-8 h-8 flex items-center justify-center border transition-colors ${
+                        isPinned
+                          ? 'border-[var(--accent)] text-white bg-[var(--accent)]/25'
+                          : 'border-white/20 text-white/65 hover:text-white'
+                      }"
+                      title="${isPinned ? 'Sudah disematkan di Mulai' : 'Sematkan ke Mulai'}"
+                      aria-label="Sematkan ke Mulai"
+                    >
+                      <svg class="w-3.5 h-3.5" fill="${isPinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+                      </svg>
+                    </button>
+
+                    <!-- Info Aplikasi -->
+                    <button
+                      onclick="openAppInfo('${app.pkg}', '${escapeHtml(app.label)}')"
+                      class="w-8 h-8 flex items-center justify-center border border-white/20 text-white/65 hover:text-white"
+                      title="Info Aplikasi"
+                      aria-label="Info Aplikasi"
+                    >
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function togglePinApp(pkg, label) {
+      const existingIdx = tilesLayout.findIndex(t => t.type === 'app' && t.pkg === pkg);
+      if (existingIdx !== -1) {
+        tilesLayout.splice(existingIdx, 1);
+        showToast('Layar Mulai', `${label} dilepas dari Mulai`);
+      } else {
+        tilesLayout.push({
+          id: 'tile-' + Date.now(),
+          type: 'app',
+          pkg: pkg,
+          size: 'medium'
+        });
+        showToast('Layar Mulai', `${label} disematkan ke Mulai`);
+      }
+      saveTilesLayout();
+      renderStartGrid();
+      renderAllAppsList();
+    }
+
+    function clearSearchInput() {
+      const input = document.getElementById('wpSearchInput');
+      input.value = '';
+      input.focus();
+      renderAllAppsList();
+    }
+
+    // Alphabet Jump Overlay (A-Z)
+    function openAlphabetJump() {
+      const overlay = document.getElementById('alphabetOverlay');
+      const grid = document.getElementById('alphabetGrid');
+      const availableLetters = new Set(
+        allApps.map(a => {
+          const c = a.label.charAt(0).toUpperCase();
+          return /[A-Z]/.test(c) ? c : '#';
+        })
+      );
+
+      const alphabet = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+      grid.innerHTML = alphabet.map(char => {
+        const active = availableLetters.has(char);
+        return `
+          <button
+            ${active ? `onclick="jumpToLetter('${char}')"` : 'disabled'}
+            class="h-12 flex items-center justify-center text-lg font-light border transition-transform ${
+              active
+                ? 'text-white border-transparent active:scale-95'
+                : 'text-white/25 border-white/10 bg-white/5 cursor-not-allowed'
+            }"
+            style="${active ? 'background-color: var(--accent);' : ''}"
+          >
+            ${char}
+          </button>
+        `;
+      }).join('');
+
+      overlay.classList.add('active');
+    }
+
+    function closeAlphabetJump() {
+      document.getElementById('alphabetOverlay').classList.remove('active');
+    }
+
+    function jumpToLetter(char) {
+      closeAlphabetJump();
+      const target = document.getElementById(`letter-group-${char}`);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    // Personalisasi Warna Aksen & Gaya Tile
+    function openPersonalizeModal() {
+      renderPersonalizeUI();
+      document.getElementById('personalizeOverlay').classList.add('active');
+    }
+
+    function closePersonalizeModal() {
+      document.getElementById('personalizeOverlay').classList.remove('active');
+    }
+
+    function renderPersonalizeUI() {
+      const solidBtn = document.getElementById('styleSolidBtn');
+      const transBtn = document.getElementById('styleTranslucentBtn');
+
+      if (themeState.style === 'solid') {
+        solidBtn.style.borderColor = themeState.accent;
+        solidBtn.style.backgroundColor = themeState.accent;
+        transBtn.style.borderColor = 'rgba(255,255,255,0.25)';
+        transBtn.style.backgroundColor = 'transparent';
+      } else {
+        transBtn.style.borderColor = themeState.accent;
+        transBtn.style.backgroundColor = 'rgba(255,255,255,0.12)';
+        solidBtn.style.borderColor = 'rgba(255,255,255,0.25)';
+        solidBtn.style.backgroundColor = 'transparent';
+      }
+
+      const paletteGrid = document.getElementById('accentPaletteGrid');
+      paletteGrid.innerHTML = ACCENT_COLORS.map(c => {
+        const selected = themeState.accent.toLowerCase() === c.hex.toLowerCase();
+        return `
+          <button
+            onclick="setAccentColor('${c.hex}', '${c.name}')"
+            class="flex flex-col items-start p-1.5 border ${selected ? 'border-white' : 'border-transparent'}"
+          >
+            <div class="w-full h-10 mb-1" style="background-color: ${c.hex};"></div>
+            <span class="text-[10px] text-white/85 truncate w-full text-left">${c.name}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function setAccentColor(hex, name) {
+      themeState.accent = hex;
+      saveThemeState();
+      applyTheme();
+      renderAllAppsList();
+      showToast('Warna Aksen', `Tema diubah ke ${name}`);
+    }
+
+    function setTileStyle(style) {
+      themeState.style = style;
+      saveThemeState();
+      applyTheme();
+    }
+
+    function resetDefaultLayout() {
+      tilesLayout = JSON.parse(JSON.stringify(DEFAULT_TILES));
+      saveTilesLayout();
+      renderStartGrid();
+      renderAllAppsList();
+      closePersonalizeModal();
+      showToast('Layar Mulai', 'Susunan Live Tile dikembalikan ke bawaan');
+    }
+
+    // Perpindahan Halaman Horizontal & Gestur Geser (Swipe)
+    function switchPage(page) {
+      currentPage = page;
+      const track = document.getElementById('pagesTrack');
+      if (page === 'apps') {
+        if (isEditMode) toggleEditMode(false);
+        track.classList.add('show-all-apps');
+      } else {
+        track.classList.remove('show-all-apps');
+      }
+    }
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    const swipeArea = document.getElementById('swipeArea');
+
+    swipeArea.addEventListener('touchstart', e => {
+      touchStartX = e.changedTouches[0].clientX;
+      touchStartY = e.changedTouches[0].clientY;
+    }, { passive: true });
+
+    swipeArea.addEventListener('touchend', e => {
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        if (dx < 0 && currentPage === 'start') {
+          switchPage('apps');
+        } else if (dx > 0 && currentPage === 'apps') {
+          switchPage('start');
+        }
+      }
+    }, { passive: true });
+
+    // Navigasi Tombol Bawah Windows Phone (Back, Start, Search)
+    function handleHardwareBack() {
+      if (document.getElementById('alphabetOverlay').classList.contains('active')) {
+        closeAlphabetJump();
+      } else if (document.getElementById('personalizeOverlay').classList.contains('active')) {
+        closePersonalizeModal();
+      } else if (isEditMode) {
+        toggleEditMode(false);
+      } else if (currentPage === 'apps') {
+        switchPage('start');
+      } else {
+        showToast('Layar Mulai', 'Sudah berada di halaman utama');
+      }
+    }
+
+    function handleHardwareStart() {
+      closeAlphabetJump();
+      closePersonalizeModal();
+      if (isEditMode) toggleEditMode(false);
+      switchPage('start');
+    }
+
+    function handleHardwareSearch() {
+      closeAlphabetJump();
+      closePersonalizeModal();
+      switchPage('apps');
+      setTimeout(() => {
+        document.getElementById('wpSearchInput').focus();
+      }, 260);
+    }
+
+    // Integrasi Jembatan Native Android (window.AndroidLauncher)
+    function launchApp(pkg, label) {
+      if (isNativeAndroid) {
+        if (pkg === 'com.android.dialer' && window.AndroidLauncher.openDialer) {
+          window.AndroidLauncher.openDialer();
+        } else if (pkg === 'com.android.camera' && window.AndroidLauncher.openCamera) {
+          window.AndroidLauncher.openCamera();
+        } else if (pkg === 'com.android.settings' && window.AndroidLauncher.openSettings) {
+          window.AndroidLauncher.openSettings();
+        } else {
+          window.AndroidLauncher.launchApp(pkg);
+        }
+      } else {
+        showToast(label || 'Aplikasi', `Menjalankan intent: ${pkg}`);
+      }
+    }
+
+    function openAppInfo(pkg, label) {
+      if (isNativeAndroid && window.AndroidLauncher.openAppInfo) {
+        window.AndroidLauncher.openAppInfo(pkg);
+      } else {
+        showToast(`Info Aplikasi: ${label}`, `Nama Paket: ${pkg}`);
+      }
+    }
+
+    function refreshAllApps() {
+      if (isNativeAndroid && window.AndroidLauncher.refreshApps) {
+        window.AndroidLauncher.refreshApps();
+      }
+      loadApps();
+      showToast('Daftar Aplikasi', 'Daftar aplikasi berhasil disegarkan');
+    }
+
+    // Callback Global untuk Android MainActivity.kt
+    window.onAndroidBack = function() {
+      handleHardwareBack();
+    };
+
+    window.onAppsUpdated = function() {
+      loadApps();
+    };
+
+    // Toast Banner Atas Khas Windows 10 Mobile
+    let toastTimeout = null;
+    function showToast(title, body) {
+      const toast = document.getElementById('wpToast');
+      document.getElementById('toastTitle').textContent = title;
+      document.getElementById('toastBody').textContent = body;
+      toast.classList.add('show');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(hideToast, 2600);
+    }
+
+    function hideToast() {
+      document.getElementById('wpToast').classList.remove('show');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // Inisialisasi Awal
+    loadSavedState();
+    updateClocks();
+    setInterval(updateClocks, 1000);
+    loadApps();
+  </script>
+</body>
+</html>
+```
